@@ -235,6 +235,7 @@ namespace plank::display {
       target->mode = carrier;
       target->index = static_cast<int>(output.index);
       target->rect = output.rect;
+      target->diagonal_tenths = output.diagonal_tenths;
       const auto size = arrangement::mode_name(output.rect.width, output.rect.height);
       lit.push_back(target->dpy + ": " + carrier + " @" + size + " +" + std::to_string(output.rect.x) +
                     "+" + std::to_string(output.rect.y) + " {ViewPortIn=" + size +

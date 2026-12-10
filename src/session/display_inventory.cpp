@@ -877,6 +877,7 @@ namespace plank::display {
     capabilities.packed_capture = packed_capture;
     capabilities.virtual_heads = inventory.startup_policy == "hybrid" ?
       std::min<int>(inventory.virtual_heads, static_cast<int>(maximum_virtual_heads)) : 0;
+    capabilities.virtual_monitor_size = capabilities.virtual_heads > 0;
     for (const auto &output : inventory.physical) {
       capabilities.physical_outputs.push_back({
         "x11:" + output.device.randr, output.device.randr, output.display_name,
@@ -960,6 +961,7 @@ namespace plank::display {
       text << mode << ' ' << limit.width << 'x' << limit.height << ' ' << limit.qualified_width << 'x'
            << limit.qualified_height << '\n';
     }
+    if (capabilities.virtual_monitor_size) text << "virtual_monitor_size\n";
     capabilities.fingerprint = sha256_hex(text.str()).substr(0, 32);
     return capabilities;
   }

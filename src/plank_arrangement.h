@@ -20,6 +20,8 @@ namespace plank::arrangement {
   inline constexpr std::size_t maximum_request_size = 160;  ///< Whole request string, in bytes.
   inline constexpr std::size_t maximum_entries = 4;  ///< GPU head budget.
   inline constexpr int capabilities_version = 1;  ///< `display_capabilities.version`.
+  inline constexpr int minimum_diagonal_tenths = 70;
+  inline constexpr int maximum_diagonal_tenths = 1000;
 
   /**
    * @brief Where a client wants an entry to be shown.
@@ -74,6 +76,7 @@ namespace plank::arrangement {
   struct entry_t {
     rect_t rect;  ///< Requested size and desktop position.
     preference_t preference {preference_t::automatic};  ///< Requested backing preference.
+    int diagonal_tenths {};  ///< Virtual monitor diagonal in tenths of an inch, or 0 for automatic.
   };
 
   /**
@@ -131,6 +134,7 @@ namespace plank::arrangement {
     std::vector<int> refresh_millihz {60000};  ///< Offered refresh rates.
     std::vector<physical_output_t> physical_outputs;  ///< Connected physical outputs.
     std::map<std::string, encoding_limit_t> encoding_limits;  ///< Limits per encoding mode.
+    bool virtual_monitor_size {};  ///< Host accepts arrangement requests carrying virtual diagonals.
   };
 
   /**
@@ -144,6 +148,7 @@ namespace plank::arrangement {
     std::string mode;  ///< Driven physical mode, `WxH` (physical backings only).
     std::string carrier;  ///< Pool carrier timing, `WxH` (virtual backing only).
     rect_t rect;  ///< Desktop rectangle.
+    int diagonal_tenths {};  ///< Applies only to a virtual backing.
   };
 
   /**

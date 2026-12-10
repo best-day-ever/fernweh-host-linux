@@ -146,6 +146,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             OpenSSL::Crypto)
     target_compile_options(plank-probe-gssapi PRIVATE ${SUNSHINE_COMPILE_OPTIONS})
 
+    find_package(X11 REQUIRED COMPONENTS Xrandr)
     add_executable(plank-host-supervisor
             "${CMAKE_SOURCE_DIR}/src/plank_arrangement.cpp"
             "${CMAKE_SOURCE_DIR}/src/plank_arrangement.h"
@@ -157,9 +158,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             "${CMAKE_SOURCE_DIR}/src/session/display_qualify.cpp"
             "${CMAKE_SOURCE_DIR}/src/session/display_qualify.h"
             "${CMAKE_SOURCE_DIR}/src/session/host_supervisor.cpp"
+            "${CMAKE_SOURCE_DIR}/src/session/virtual_monitor_size.cpp"
             "${CMAKE_SOURCE_DIR}/src/session/session_context.cpp"
             "${CMAKE_SOURCE_DIR}/src/session/session_context.h")
-    target_link_libraries(plank-host-supervisor PRIVATE ${PLANK_SYSTEMD_LIBRARY} nlohmann_json::nlohmann_json)
+    target_link_libraries(plank-host-supervisor PRIVATE ${PLANK_SYSTEMD_LIBRARY} nlohmann_json::nlohmann_json X11::Xrandr)
     target_compile_options(plank-host-supervisor PRIVATE ${SUNSHINE_COMPILE_OPTIONS})
     target_link_options(plank-host-supervisor PRIVATE ${SUNSHINE_LINK_OPTIONS})
     install(TARGETS plank-host-supervisor

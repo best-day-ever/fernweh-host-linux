@@ -85,6 +85,32 @@ TEST(PlankArrangement, GrammarVectorsUseTheContractCheckOrder) {
   }
 }
 
+TEST(PlankArrangement, VirtualDiagonalsAreNegotiatedAndApplyOnlyToVirtualOutputs) {
+  const auto baseline = fixture_capabilities().at("fleet-hybrid");
+  auto modern = baseline;
+  modern.virtual_monitor_size = true;
+  for (const auto &item : vectors().at("virtual_diagonals")) {
+    const auto request = item.at("request").get<std::string>();
+    const auto parsed = arrangement::parse(request);
+    if (item.contains("error")) {
+      EXPECT_EQ(arrangement::error_code(parsed.error), item.at("error").get<std::string>()) << request;
+      continue;
+    }
+    ASSERT_TRUE(parsed.request) << request;
+    EXPECT_EQ(arrangement::serialize(*parsed.request), request);
+    const auto diagonals = item.at("diagonals").get<std::vector<int>>();
+    ASSERT_EQ(parsed.request->entries.size(), diagonals.size());
+    EXPECT_EQ(arrangement::evaluate(request, baseline).error, arrangement::error_t::not_negotiated);
+    const auto resolved = arrangement::evaluate(request, modern);
+    ASSERT_TRUE(resolved.resolution);
+    for (std::size_t index = 0; index < diagonals.size(); ++index) {
+      EXPECT_EQ(parsed.request->entries[index].diagonal_tenths, diagonals[index]);
+      const auto &output = resolved.resolution->outputs[index];
+      EXPECT_EQ(output.diagonal_tenths, output.backing == arrangement::backing_t::virtual_output ? diagonals[index] : 0);
+    }
+  }
+}
+
 TEST(PlankArrangement, ResolveVectorsPinTheBackingRule) {
   const auto capabilities = fixture_capabilities();
   for (const auto &item : vectors().at("resolve")) {

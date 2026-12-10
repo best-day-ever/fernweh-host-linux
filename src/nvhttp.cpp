@@ -870,6 +870,13 @@ namespace nvhttp {
     if (live_layout.arrangement) {
       view.lease = true;
       view.request = live_layout.arrangement->request;
+      if (view.request.starts_with("2:")) {
+        auto parsed = plank::arrangement::parse(view.request).request;
+        if (!parsed) return std::nullopt;
+        view.sized_request = view.request;
+        for (auto &entry : parsed->entries) entry.diagonal_tenths = 0;
+        view.request = plank::arrangement::serialize(*parsed);
+      }
       view.state = "applied";
       for (const auto &output : live_layout.arrangement->outputs) {
         if (output.backing == "off"sv) continue;

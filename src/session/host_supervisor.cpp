@@ -8,6 +8,7 @@
 #include "display_qualify.h"
 #include "greeter_recovery.h"
 #include "session_context.h"
+#include "virtual_monitor_size.h"
 #include "worker_control.h"
 #include "../plank_arrangement.h"
 #include "../plank_arrangement_json.h"
@@ -1337,16 +1338,38 @@ namespace {
     return plank::session::runtime_display_state_2_message(state);
   }
 
+  bool run_virtual_monitor_command(
+    const std::vector<std::string> &arguments, const account_t &account,
+    const plank::session::environment_t &environment
+  ) {
+    if (arguments.size() <= 1) return true;
+    std::error_code error;
+    const auto executable = std::filesystem::read_symlink("/proc/self/exe", error);
+    return !error && run_bounded_user_command(executable, arguments, lease_command_timeout, account, environment);
+  }
+
+  bool clear_virtual_monitor_sizes(
+    const arrangement_lease_t &lease, const account_t &account,
+    const plank::session::environment_t &environment
+  ) {
+    std::vector<std::string> arguments {"--clear-virtual-monitor-sizes"};
+    for (const auto &output : lease.outputs) arguments.push_back(output.randr);
+    return run_virtual_monitor_command(arguments, account, environment);
+  }
+
   /** What a restore achieved. */
   struct restore_report_t {
     bool metamode_exact {};  ///< The exact snapshot came back.
     bool visibility_exact {};  ///< Every recorded non-desktop value came back.
     bool primary_exact {true};  ///< The pre-lease RandR primary came back when recorded.
+    bool monitor_sizes_cleared {true};  ///< Session-scoped RandR monitor objects were removed.
     bool kscreen_restored {true};  ///< The desktop's automatic display management was restored.
     bool fallback {};  ///< A currently connected physical output was tried instead.
     bool recovered {};  ///< Exact or fallback succeeded.
     std::string restored;  ///< CurrentMetaMode after the restore.
-    bool exact() const { return metamode_exact && visibility_exact && primary_exact && kscreen_restored; }
+    bool exact() const {
+      return metamode_exact && visibility_exact && primary_exact && monitor_sizes_cleared && kscreen_restored;
+    }
   };
 
   /**
@@ -1367,6 +1390,8 @@ namespace {
       // Keep the recovery record if the account lookup failed temporarily.
       return report;
     }
+    report.monitor_sizes_cleared = clear_virtual_monitor_sizes(lease, *account, environment);
+    if (!report.monitor_sizes_cleared) std::cerr << "Unable to clear PLANK virtual monitor sizes\n";
     std::vector<std::string> prepare_visibility;
     std::vector<std::string> finalize_visibility;
     for (const auto &output : lease.outputs) {
@@ -1607,6 +1632,9 @@ namespace {
         // Plasma reconfigures connectors as they appear and disappear. Keep its
         // existing automatic policy suspended while this transaction owns them.
         if (!set_lease_kscreen(lease, false)) return "display_manager_busy";
+        if (retained && !clear_virtual_monitor_sizes(*retained, *account, environment)) {
+          std::cerr << "Unable to clear previous PLANK virtual monitor sizes\n";
+        }
         if (!run_bounded_user_command(
               xrandr_path, plank::display::prepare_visibility_arguments(plan),
               lease_command_timeout, *account, environment)) {
@@ -1640,7 +1668,17 @@ namespace {
           live = report.screen && plank::display::arrangement_live(*report.screen, plan);
           if (!live) std::cerr << "PLANK display arrangement did not verify (attempt " << attempt + 1 << ")\n";
         }
-        return live ? std::string {} : "verify_failed";
+        if (!live) return "verify_failed";
+        std::vector<std::string> sizes {"--set-virtual-monitor-sizes"};
+        for (const auto &output : plan.outputs) {
+          if (output.backing != "virtual") continue;
+          sizes.push_back(output.randr);
+          sizes.push_back(std::to_string(output.diagonal_tenths));
+        }
+        if (!run_virtual_monitor_command(sizes, *account, environment)) {
+          std::cerr << "Unable to publish PLANK virtual monitor sizes in RandR\n";
+        }
+        return {};
       },
       [&] {
         report.restore = restore_arrangement_lease(lease, session, environment, inventory, record);
@@ -2086,6 +2124,7 @@ namespace {
       return nlohmann::json {
         {"metamode_exact", restore.metamode_exact}, {"visibility_exact", restore.visibility_exact},
         {"primary_exact", restore.primary_exact}, {"kscreen_restored", restore.kscreen_restored},
+        {"monitor_sizes_cleared", restore.monitor_sizes_cleared},
         {"fallback", restore.fallback}, {"recovered", restore.recovered}, {"restored", restore.restored},
       };
     };
@@ -2158,6 +2197,11 @@ namespace {
 int main(int argc, char **argv) {
   std::vector<std::string_view> arguments;
   for (int index = 1; index < argc; ++index) arguments.emplace_back(argv[index]);
+  if (!arguments.empty() && (arguments.front() == "--set-virtual-monitor-sizes" ||
+                             arguments.front() == "--clear-virtual-monitor-sizes")) {
+    return plank::display::update_virtual_monitor_sizes(std::span {arguments}.subspan(1),
+                                                        arguments.front() == "--clear-virtual-monitor-sizes");
+  }
   const auto parsed = plank::display::parse_supervisor_options(arguments);
   if (!parsed.options) {
     std::cerr << parsed.error << '\n';

@@ -38,7 +38,7 @@ namespace plank::arrangement {
         {"qualified_height", limit.qualified_height},
       };
     }
-    return {
+    nlohmann::json result {
       {"version", capabilities.version},
       {"fingerprint", capabilities.fingerprint},
       {"max_outputs", capabilities.max_outputs},
@@ -59,6 +59,8 @@ namespace plank::arrangement {
       {"physical_outputs", physical},
       {"encoding_limits", encoding},
     };
+    if (capabilities.virtual_monitor_size) result["virtual_monitor_size"] = true;
+    return result;
   }
 
   /**
@@ -70,6 +72,7 @@ namespace plank::arrangement {
     try {
       capabilities_t capabilities;
       capabilities.version = value.at("version").get<int>();
+      capabilities.virtual_monitor_size = value.value("virtual_monitor_size", false);
       capabilities.fingerprint = value.at("fingerprint").get<std::string>();
       capabilities.max_outputs = value.at("max_outputs").get<int>();
       capabilities.virtual_heads = value.at("virtual_heads").get<int>();

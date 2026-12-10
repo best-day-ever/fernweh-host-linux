@@ -126,6 +126,7 @@ namespace plank::display {
     std::string mode;  ///< Driven mode or carrier `WxH` (empty when off).
     int index {-1};  ///< Arrangement entry, or -1 when off.
     plank::arrangement::rect_t rect;  ///< Desktop rectangle (shown outputs).
+    int diagonal_tenths {};  ///< Virtual monitor override, or 0 for automatic.
   };
 
   /**
