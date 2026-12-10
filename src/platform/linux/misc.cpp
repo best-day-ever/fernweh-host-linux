@@ -983,24 +983,20 @@ namespace platf {
     return {};
   }
 
-  std::vector<display_info_t> display_infos(mem_type_e hwdevice_type) {
+  /**
+   * @brief Read the current X11 output geometry without probing capture devices.
+   *
+   * RandR can temporarily report no active outputs during a modeset. Capture
+   * device names do not describe desktop geometry and may require NVIDIA driver
+   * calls while the display layout is still changing.
+   */
+  std::vector<display_info_t> display_infos(mem_type_e) {
 #ifdef SUNSHINE_BUILD_X11
     if (window_system == window_system_e::X11) {
-      auto outputs = x11_display_infos();
-      if (!outputs.empty()) {
-        return outputs;
-      }
+      return x11_display_infos();
     }
 #endif
-    std::vector<display_info_t> outputs;
-    for (const auto &name : display_names(hwdevice_type)) {
-      outputs.push_back(display_info_t {
-        .id = "capture:"s + name,
-        .name = name,
-        .capture_name = name,
-      });
-    }
-    return outputs;
+    return {};
   }
 
   /**

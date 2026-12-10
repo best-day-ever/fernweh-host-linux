@@ -272,6 +272,24 @@ TEST(DisplayMetaMode, RefusesPlansTheHardwareCannotShow) {
   EXPECT_EQ(reason, "too_many_displays");
 }
 
+TEST(DisplayMetaMode, RequiresAnActiveReplacementBeforeHidingTheOldOutput) {
+  const auto plan = plan_for("1:2560x1440+0+0:virtual", fleet_inventory());
+  display::randr_screen_t screen;
+  EXPECT_FALSE(display::arrangement_has_active_output(screen, plan));
+
+  screen.outputs.push_back({});
+  screen.outputs.back().name = "HDMI-0";
+  screen.outputs.back().enabled = true;
+  EXPECT_FALSE(display::arrangement_has_active_output(screen, plan));
+
+  screen.outputs.push_back({});
+  screen.outputs.back().name = plan.primary;
+  EXPECT_FALSE(display::arrangement_has_active_output(screen, plan));
+
+  screen.outputs.back().enabled = true;
+  EXPECT_TRUE(display::arrangement_has_active_output(screen, plan));
+}
+
 TEST(DisplayMetaMode, VerifiesTheLiveDesktop) {
   const auto inventory = fleet_inventory();
   const auto plan = plan_for("1:3024x1890+0+270:auto,3840x2160+3024+0:auto", inventory);

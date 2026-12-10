@@ -1616,13 +1616,21 @@ namespace {
           std::cerr << "PLANK outputs did not settle within three seconds; applying the arrangement anyway\n";
         }
         bool live = false;
+        const auto finalize = plank::display::finalize_visibility_arguments(plan, hide_unused_physical_outputs);
         for (int attempt = 0; attempt < 2 && !live; ++attempt) {
           report.attempts = attempt + 1;
           if (!assign_metamode(plan.metamode, *account, environment)) continue;
-          const auto finalize = plank::display::finalize_visibility_arguments(plan, hide_unused_physical_outputs);
-          if (!finalize.empty() && !run_bounded_user_command(
-                xrandr_path, finalize, lease_command_timeout, *account, environment)) {
-            return "visibility_finalize_failed";
+          if (!finalize.empty()) {
+            // A successful driver command does not prove RandR has enabled a
+            // replacement scanout. Keep the existing output in that case.
+            const auto prepared = capture_randr(*account, environment);
+            if (!prepared || !plank::display::arrangement_has_active_output(*prepared, plan)) {
+              std::cerr << "PLANK display arrangement has no active planned output (attempt " << attempt + 1 << ")\n";
+              continue;
+            }
+            if (!run_bounded_user_command(xrandr_path, finalize, lease_command_timeout, *account, environment)) {
+              return "visibility_finalize_failed";
+            }
           }
           run_bounded_user_command(
             xrandr_path, {"--output", plan.primary, "--primary"}, lease_command_timeout, *account,

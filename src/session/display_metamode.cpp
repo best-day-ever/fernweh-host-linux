@@ -288,6 +288,14 @@ namespace plank::display {
     return arguments;
   }
 
+  bool arrangement_has_active_output(const randr_screen_t &screen, const arrangement_plan_t &plan) {
+    return std::any_of(screen.outputs.begin(), screen.outputs.end(), [&](const auto &live) {
+      return live.enabled && std::any_of(plan.outputs.begin(), plan.outputs.end(), [&](const auto &output) {
+        return output.backing != "off" && output.randr == live.name;
+      });
+    });
+  }
+
   bool arrangement_live(const randr_screen_t &screen, const arrangement_plan_t &plan) {
     if (screen.width != plan.width || screen.height != plan.height) return false;
     for (const auto &output : plan.outputs) {
