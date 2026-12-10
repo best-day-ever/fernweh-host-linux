@@ -65,6 +65,7 @@ namespace plank::topology {
      */
     std::optional<std::pair<int, int>> capture_size;
     std::map<std::string, plank::arrangement::rect_t> capture_rects;  ///< Output ID -> capture rectangle.
+    std::string sized_request;  ///< Live version 2 request, when a virtual diagonal was requested.
   };
 
   /**
@@ -119,6 +120,7 @@ namespace plank::topology {
         {"request", arrangement->request},
         {"transition", {{"state", arrangement->state}, {"reason", arrangement->reason}}},
       };
+      if (!arrangement->sized_request.empty()) layout_json["arrangement"]["sized_request"] = arrangement->sized_request;
     }
     nlohmann::json body {
       {"schema_version", schema_version},

@@ -13,6 +13,7 @@
 namespace plank::arrangement {
   namespace {
     constexpr std::string_view version_prefix = "1:";
+    constexpr std::string_view sized_version_prefix = "2:";
 
     /** Read one decimal number; values beyond int saturate (they can never be canonical). */
     bool read_number(std::string_view text, std::size_t &cursor, int &value) {
@@ -34,7 +35,7 @@ namespace plank::arrangement {
       return true;
     }
 
-    std::optional<entry_t> parse_entry(std::string_view text) {
+    std::optional<entry_t> parse_entry(std::string_view text, bool sized) {
       entry_t entry;
       std::size_t cursor = 0;
       if (!read_number(text, cursor, entry.rect.width) || !read_literal(text, cursor, 'x') ||
@@ -43,11 +44,20 @@ namespace plank::arrangement {
           !read_number(text, cursor, entry.rect.y) || !read_literal(text, cursor, ':')) {
         return std::nullopt;
       }
-      const auto preference = text.substr(cursor);
+      const auto suffix = text.find('@', cursor);
+      const auto preference = text.substr(cursor, suffix - cursor);
       if (preference == "auto") entry.preference = preference_t::automatic;
       else if (preference == "physical") entry.preference = preference_t::physical;
       else if (preference == "virtual") entry.preference = preference_t::virtual_output;
       else return std::nullopt;
+      if (suffix != std::string_view::npos) {
+        cursor = suffix + 1;
+        if (!sized || entry.preference == preference_t::physical ||
+            !read_number(text, cursor, entry.diagonal_tenths) || cursor != text.size() ||
+            entry.diagonal_tenths < minimum_diagonal_tenths || entry.diagonal_tenths > maximum_diagonal_tenths) {
+          return std::nullopt;
+        }
+      }
       return entry;
     }
 
@@ -156,12 +166,13 @@ namespace plank::arrangement {
     // 1. Length.
     if (text.size() > maximum_request_size) return {std::nullopt, error_t::malformed};
     // 2. Grammar.
-    if (!text.starts_with(version_prefix)) return {std::nullopt, error_t::malformed};
+    const bool sized = text.starts_with(sized_version_prefix);
+    if (!sized && !text.starts_with(version_prefix)) return {std::nullopt, error_t::malformed};
     request_t request;
     auto rest = text.substr(version_prefix.size());
     while (true) {
       const auto comma = rest.find(',');
-      const auto entry = parse_entry(rest.substr(0, comma));
+      const auto entry = parse_entry(rest.substr(0, comma), sized);
       if (!entry) return {std::nullopt, error_t::malformed};
       request.entries.push_back(*entry);
       if (comma == std::string_view::npos) break;
@@ -171,6 +182,9 @@ namespace plank::arrangement {
     if (request.entries.size() > maximum_entries) {
       return {std::nullopt, error_t::too_many_displays};
     }
+    if (sized && std::none_of(request.entries.begin(), request.entries.end(), [](const auto &entry) {
+          return entry.diagonal_tenths != 0;
+        })) return {std::nullopt, error_t::malformed};
     // 4. Canonical form.
     if (serialize(request) != text) return {std::nullopt, error_t::not_canonical};
     // 5. Odd values.
@@ -192,13 +206,17 @@ namespace plank::arrangement {
   }
 
   std::string serialize(const request_t &request) {
-    std::string text {version_prefix};
+    const bool sized = std::any_of(request.entries.begin(), request.entries.end(), [](const auto &entry) {
+      return entry.diagonal_tenths != 0;
+    });
+    std::string text {sized ? sized_version_prefix : version_prefix};
     for (std::size_t index = 0; index < request.entries.size(); ++index) {
       const auto &entry = request.entries[index];
       if (index > 0) text += ',';
       text += mode_name(entry.rect.width, entry.rect.height) + "+" +
               std::to_string(entry.rect.x) + "+" + std::to_string(entry.rect.y) + ":" +
               std::string {preference_name(entry.preference)};
+      if (entry.diagonal_tenths != 0) text += "@" + std::to_string(entry.diagonal_tenths);
     }
     return text;
   }
@@ -218,6 +236,7 @@ namespace plank::arrangement {
     const auto &limits = capabilities.output_limits;
     // 7. Per-entry limits, in entry order.
     for (const auto &entry : request.entries) {
+      if (entry.diagonal_tenths != 0 && !capabilities.virtual_monitor_size) return error_t::not_negotiated;
       const auto &rect = entry.rect;
       if (rect.width < limits.min_width || rect.height < limits.min_height) {
         return error_t::output_too_small;
@@ -327,6 +346,7 @@ namespace plank::arrangement {
       auto output = make(index, backing_t::virtual_output);
       output.head = next_head++;
       output.carrier = carrier_for(entry.rect.width, entry.rect.height);
+      output.diagonal_tenths = entry.diagonal_tenths;
       assigned[index] = std::move(output);
     }
     // 3. Physical viewports over the preferred mode.
