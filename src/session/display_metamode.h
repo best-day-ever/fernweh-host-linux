@@ -177,6 +177,9 @@ namespace plank::display {
   /** Hide unused outputs only after the new MetaMode has lit its scanouts. */
   std::vector<std::string> finalize_visibility_arguments(const arrangement_plan_t &plan, bool hide_physical);
 
+  /** Whether at least one planned output is active before hiding unused outputs. */
+  bool arrangement_has_active_output(const randr_screen_t &screen, const arrangement_plan_t &plan);
+
   /**
    * @brief Whether a live xrandr state shows exactly the planned desktop.
    */
