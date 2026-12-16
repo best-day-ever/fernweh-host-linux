@@ -638,6 +638,42 @@ TEST_F(InputRetainedSessionTest, GuestUnsolicitedReleaseCannotReleaseOwnerInput)
   EXPECT_EQ(mouse->submit_count(), buttons);
 }
 
+TEST_F(InputRetainedSessionTest, DefaultRepeatResubmitsAHeldKeyAndStopsOnRelease) {
+  const auto previous = config::input;
+  auto restore = util::fail_guard([&]() { config::input = previous; });
+  config::input = config::default_input_config();
+  std::uint64_t lease;
+  auto owner = allocate("owner-repeat", lease);
+  ASSERT_NO_FATAL_FAILURE(drain_tasks());
+  ASSERT_NE(keyboard, nullptr);
+  input::testing::handle_keyboard(owner, 0x41, false);
+  const auto initial = keyboard->last_submitted_event();
+  const auto pressed = keyboard->submit_count();
+  ASSERT_TRUE(initial.pressed);
+
+  const auto first = task_pool.next();
+  ASSERT_TRUE(first);
+  std::this_thread::sleep_until(*first);
+  auto repeat = task_pool.pop();
+  ASSERT_TRUE(repeat);
+  (*repeat)->run();
+  EXPECT_EQ(keyboard->submit_count(), pressed + 1);
+  EXPECT_TRUE(keyboard->last_submitted_event().pressed);
+  EXPECT_EQ(keyboard->last_submitted_event().key_code, initial.key_code);
+
+  // The next timer can already be dequeued when the release arrives.
+  const auto second = task_pool.next();
+  ASSERT_TRUE(second);
+  std::this_thread::sleep_until(*second);
+  auto stale = task_pool.pop();
+  ASSERT_TRUE(stale);
+  input::testing::handle_keyboard(owner, 0x41, true);
+  (*stale)->run();
+  EXPECT_EQ(keyboard->submit_count(), pressed + 2);
+  EXPECT_FALSE(keyboard->last_submitted_event().pressed);
+  EXPECT_FALSE(task_pool.next());
+}
+
 TEST_F(InputRetainedSessionTest, StaleGuestRepeatCannotRunAfterGuestReset) {
   using namespace std::literals;
   std::uint64_t owner_lease, guest_lease;

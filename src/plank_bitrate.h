@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <optional>
@@ -14,6 +15,29 @@
 namespace plank::bitrate {
   constexpr int minimum_kbps = 500;
   constexpr int maximum_kbps = 500000;
+
+  /** @brief Identify a bitrate request across encoder restarts and repeated slider positions. */
+  struct request_t {
+    int kbps;  ///< Exact requested encoder target.
+    std::uint64_t sequence;  ///< Session-local order for discarding superseded confirmations.
+  };
+
+  /** @brief QUIC scheduling limits, separate from the exact encoder target. */
+  struct transport_rate_t {
+    int target_kbps;  ///< Base transport rate.
+    int peak_kbps;  ///< Transport rate with configured headroom.
+  };
+
+  /**
+   * @brief Keep valid encoder targets inside the native transport's narrower rate range.
+   * @param kbps Validated encoder target.
+   * @param peak_percentage Configured peak percentage from 100 to 400.
+   * @return Transport target and peak in kilobits per second.
+   */
+  constexpr transport_rate_t transport_for(int kbps, int peak_percentage) {
+    const int target = std::max(kbps, 10000);
+    return {target, std::clamp(kbps * peak_percentage / 100, target, 1000000)};
+  }
 
   /**
    * @brief Validate an encoder target supplied during native setup or by the control stream.

@@ -104,6 +104,9 @@ namespace platf::virtualhid {
       lvh::CreateKeyboardOptions options;
       options.profile = lvh::profiles::keyboard();
       options.stable_id = "plank-keyboard";
+      // Only the Host repeat task checks the current connection and held key
+      // under the input lock. A backend snapshot can press a key after release.
+      options.auto_repeat_interval_ms = 0;
       auto created = runtime->create_keyboard(options);
       if (created) {
         keyboard = std::move(created.keyboard);

@@ -61,6 +61,8 @@ namespace cuda {
   #if defined(SUNSHINE_TESTS)
   /** @brief Read frame metadata through the CUDA translation unit without opening a device. */
   std::optional<std::int64_t> test_capture_image_timestamp(const platf::img_t &image);
+  /** @brief Check the allocated BGRA texture dimensions for a padded source image. */
+  bool test_bgra_texture_extent();
   /** @brief Validate exact 8-bit identity-GBR conversion on the CUDA device. */
   bool test_identity_gbr_8bit_conversion();
   /** @brief Validate exact 10-bit identity-GBR conversion on the CUDA device. */
@@ -111,7 +113,12 @@ namespace cuda {
 
   class tex_t {
   public:
-    static std::optional<tex_t> make(int height, int pitch);
+    /**
+     * @brief Allocate one uchar4 element per captured BGRA pixel.
+     * @param image Source geometry in pixels. Row pitch applies only to byte copies.
+     * @return Texture with point and linear sampling, or no value on CUDA failure.
+     */
+    static std::optional<tex_t> make(const platf::img_t &image);
 
     tex_t();
     tex_t(tex_t &&);

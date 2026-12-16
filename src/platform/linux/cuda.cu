@@ -619,11 +619,11 @@ namespace cuda {
     return CU_CHECK_IGNORE(cudaGetLastError(), "Vertical area reduction failed");
   }
 
-  std::optional<tex_t> tex_t::make(int height, int pitch) {
+  std::optional<tex_t> tex_t::make(const platf::img_t &image) {
     tex_t tex;
 
     auto format = cudaCreateChannelDesc<uchar4>();
-    CU_CHECK_OPT(cudaMallocArray(&tex.array, &format, pitch, height, cudaArrayDefault), "Couldn't allocate cuda array");
+    CU_CHECK_OPT(cudaMallocArray(&tex.array, &format, image.width, image.height, cudaArrayDefault), "Couldn't allocate cuda array");
 
     cudaResourceDesc res {};
     res.resType = cudaResourceTypeArray;
@@ -873,6 +873,27 @@ namespace cuda {
     return image.frame_timestamp->time_since_epoch().count();
   }
 
+  bool test_bgra_texture_extent() {
+    platf::img_t image;
+    image.width = 5;
+    image.height = 3;
+    image.pixel_pitch = 4;
+    image.row_pitch = 32;
+
+    auto texture = tex_t::make(image);
+    if (!texture) {
+      return false;
+    }
+
+    cudaChannelFormatDesc format {};
+    cudaExtent extent {};
+    unsigned int flags {};
+    return cudaArrayGetInfo(&format, &extent, &flags, texture->array) == cudaSuccess &&
+           extent.width == 5 && extent.height == 3 &&
+           format.f == cudaChannelFormatKindUnsigned &&
+           format.x == 8 && format.y == 8 && format.z == 8 && format.w == 8;
+  }
+
   bool test_identity_gbr_8bit_conversion() {
     constexpr int width = 4;
     constexpr int height = 1;
@@ -884,21 +905,21 @@ namespace cuda {
       0, 128, 255, 255,
     };
 
-    auto texture = tex_t::make(height, width * 4);
-    auto converter = sws_t::make(width, height, width, height, width * 4);
-    auto stream = make_stream();
-    if (!texture || !converter || !stream) {
-      return false;
-    }
-
-    converter->apply_colorspace({video::colorspace_e::identity_gbr, true, 8});
-
     platf::img_t image;
     image.data = source;
     image.width = width;
     image.height = height;
     image.pixel_pitch = 4;
     image.row_pitch = width * image.pixel_pitch;
+
+    auto texture = tex_t::make(image);
+    auto converter = sws_t::make(width, height, width, height, image.row_pitch);
+    auto stream = make_stream();
+    if (!texture || !converter || !stream) {
+      return false;
+    }
+
+    converter->apply_colorspace({video::colorspace_e::identity_gbr, true, 8});
 
     void *destination = nullptr;
     if (cudaMalloc(&destination, pitch * height * 3) != cudaSuccess) {
@@ -937,21 +958,21 @@ namespace cuda {
       0, 128, 255, 255,
     };
 
-    auto texture = tex_t::make(height, width * 4);
-    auto converter = sws_t::make(width, height, width, height, width * 4);
-    auto stream = make_stream();
-    if (!texture || !converter || !stream) {
-      return false;
-    }
-
-    converter->apply_colorspace({video::colorspace_e::identity_gbr, true, 10});
-
     platf::img_t image;
     image.data = source;
     image.width = width;
     image.height = height;
     image.pixel_pitch = 4;
     image.row_pitch = width * image.pixel_pitch;
+
+    auto texture = tex_t::make(image);
+    auto converter = sws_t::make(width, height, width, height, image.row_pitch);
+    auto stream = make_stream();
+    if (!texture || !converter || !stream) {
+      return false;
+    }
+
+    converter->apply_colorspace({video::colorspace_e::identity_gbr, true, 10});
 
     void *destination = nullptr;
     if (cudaMalloc(&destination, pitch * height * 3) != cudaSuccess) {
@@ -994,20 +1015,20 @@ namespace cuda {
     template<typename Sample, typename Convert>
     bool convert_bt709_420(unsigned bit_depth, Sample (&y)[bt709_420_width * bt709_420_height], Sample (&uv)[bt709_420_width], Convert convert) {
       constexpr std::uint32_t pitch = bt709_420_width * sizeof(Sample);
-      auto texture = tex_t::make(bt709_420_height, bt709_420_width * 4);
-      auto converter = sws_t::make(bt709_420_width, bt709_420_height, bt709_420_width, bt709_420_height, bt709_420_width * 4);
-      auto stream = make_stream();
-      if (!texture || !converter || !stream) {
-        return false;
-      }
-      converter->apply_colorspace({video::colorspace_e::rec709, false, bit_depth});
-
       platf::img_t image;
       image.data = const_cast<std::uint8_t *>(bt709_420_source);
       image.width = bt709_420_width;
       image.height = bt709_420_height;
       image.pixel_pitch = 4;
       image.row_pitch = bt709_420_width * image.pixel_pitch;
+
+      auto texture = tex_t::make(image);
+      auto converter = sws_t::make(bt709_420_width, bt709_420_height, bt709_420_width, bt709_420_height, image.row_pitch);
+      auto stream = make_stream();
+      if (!texture || !converter || !stream) {
+        return false;
+      }
+      converter->apply_colorspace({video::colorspace_e::rec709, false, bit_depth});
 
       void *destination = nullptr;
       if (cudaMalloc(&destination, pitch * (bt709_420_height + 1)) != cudaSuccess) {

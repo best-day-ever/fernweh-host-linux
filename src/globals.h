@@ -45,6 +45,7 @@ namespace mail {
   MAIL(invalidate_ref_frames);  ///< Invalidate ref frames.
   MAIL(raw_hid_feedback);  ///< Raw HID tablet control requests.
   MAIL(video_bitrate);  ///< Active-session video bitrate requests in kilobits per second.
+  MAIL(video_bitrate_applied);  ///< Request confirmed by the video encoder after a successful frame.
   MAIL(cursor_shape);  ///< Complete local-cursor wire chunks awaiting reliable transmission.
   MAIL(cursor_position);  ///< Latest host-authoritative cursor position awaiting transmission.
   MAIL(clipboard_offer);  ///< Complete clipboard offer wire chunks awaiting reliable transmission.

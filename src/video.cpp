@@ -48,6 +48,7 @@ extern "C" {
 #include "nvenc/nvenc_encoder.h"
 #include "nvenc/nvenc_limits.h"
 #include "plank_arrangement_json.h"
+#include "plank_bitrate.h"
 #include "plank_topology.h"
 #include "platform/common.h"
 #include "sync.h"
@@ -941,6 +942,10 @@ namespace video {
             }
 
             while (capture_ctx_queue->running()) {
+              // The last listener can leave while we drain its display references.
+              if (capture_ctxs.empty()) {
+                return;
+              }
               // Release the display before reenumerating displays, since some capture backends
               // only support a single display session per device/application.
               disp.reset();
@@ -1406,6 +1411,7 @@ namespace video {
    * @brief Run one encode loop for a display capture stream.
    *
    * @param frame_nr Frame counter updated as frames are encoded.
+   * @param pending_bitrate Request carried through encoder recreation until a frame succeeds.
    * @param mail Session mail bus.
    * @param images Captured image event source.
    * @param config Video configuration.
@@ -1417,6 +1423,7 @@ namespace video {
    */
   void encode_run(
     int &frame_nr,  // Store progress of the frame number
+    std::optional<plank::bitrate::request_t> &pending_bitrate,
     safe::mail_t mail,
     img_event_t images,
     config_t &config,
@@ -1467,7 +1474,8 @@ namespace video {
     auto packets = mail::man->queue<packet_t>(mail::video_packets);
     auto idr_events = mail->event<bool>(mail::idr);
     auto invalidate_ref_frames_events = mail->event<std::pair<int64_t, int64_t>>(mail::invalidate_ref_frames);
-    auto bitrate_events = mail->event<int>(mail::video_bitrate);
+    auto bitrate_events = mail->event<plank::bitrate::request_t>(mail::video_bitrate);
+    auto bitrate_applied = mail->event<plank::bitrate::request_t>(mail::video_bitrate_applied);
 
     {
       // Load a dummy image into the AVFrame to ensure we have something to encode
@@ -1483,11 +1491,10 @@ namespace video {
     while (true) {
       bool requested_idr_frame = false;
 
-      std::optional<int> requested_bitrate_kbps;
-      while (bitrate_events->peek()) {
-        requested_bitrate_kbps = bitrate_events->pop(0ms);
+      if (auto request = bitrate_events->try_pop()) {
+        pending_bitrate = *request;
       }
-      if (requested_bitrate_kbps && *requested_bitrate_kbps != config.bitrate) {
+      if (pending_bitrate && pending_bitrate->kbps != config.bitrate) {
         // x264 only supports changing an active bitrate when its ABR engine is
         // operating as CBR. PLANK's qualified bounded-ABR profile
         // deliberately uses a raised VBV peak, so changing AVCodecContext fields
@@ -1496,8 +1503,8 @@ namespace video {
         // stream and display while creating a fresh encoder at the new target.
         BOOST_LOG(info) << "Recreating active PLANK ABR encoder: old="sv
                         << config.bitrate << " Kbps, new="sv
-                        << *requested_bitrate_kbps << " Kbps"sv;
-        config.bitrate = *requested_bitrate_kbps;
+                        << pending_bitrate->kbps << " Kbps"sv;
+        config.bitrate = pending_bitrate->kbps;
         return;
       }
 
@@ -1562,6 +1569,11 @@ namespace video {
         return;
       }
       const auto packet_ready = std::chrono::steady_clock::now();
+      if (pending_bitrate) {
+        BOOST_LOG(info) << "Encoder accepted a frame at the requested PLANK target of "sv << pending_bitrate->kbps << " Kbps"sv;
+        bitrate_applied->raise(*pending_bitrate);
+        pending_bitrate.reset();
+      }
       if (frame_timestamp) {
         timing.encode_and_packetize_us.push_back(
           std::chrono::duration<double, std::micro>(packet_ready - encode_start).count()
@@ -1757,6 +1769,7 @@ namespace video {
     }
 
     int frame_nr = 1;
+    std::optional<plank::bitrate::request_t> pending_bitrate;
 
     auto touch_port_event = mail->event<input::touch_port_t>(mail::touch_port);
 
@@ -1792,6 +1805,7 @@ namespace video {
 
       encode_run(
         frame_nr,
+        pending_bitrate,
         mail,
         images,
         config,

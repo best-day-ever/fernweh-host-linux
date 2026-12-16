@@ -1584,7 +1584,7 @@ namespace cuda {
         img->pixel_pitch = 4;
         img->row_pitch = img->width * img->pixel_pitch;
 
-        auto tex_opt = tex_t::make(height, width * img->pixel_pitch);
+        auto tex_opt = tex_t::make(*img);
         if (!tex_opt) {
           return nullptr;
         }
