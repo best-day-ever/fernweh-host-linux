@@ -146,6 +146,10 @@ TEST(VideoEncoderTest, SoftwareRateControlRetainsLegacyBufferSizingWhenDisabled)
 }
 
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
+TEST(VideoColorspaceTest, BgraCudaTextureUsesPixelDimensionsWithPaddedRows) {
+  EXPECT_TRUE(cuda::test_bgra_texture_extent());
+}
+
 TEST(VideoColorspaceTest, IdentityGbrCudaKernelProducesExact8BitPlanes) {
   EXPECT_TRUE(cuda::test_identity_gbr_8bit_conversion());
 }
